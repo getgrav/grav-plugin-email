@@ -51,6 +51,28 @@ class Message
         return $this;
     }
 
+    /**
+     * Add recipients to the ones already set. to(), cc() and bcc() replace
+     * them; these keep them, the way Symfony's own addTo() family does.
+     */
+    public function addTo(...$addresses): self
+    {
+        $this->email->addTo(...$addresses);
+        return $this;
+    }
+
+    public function addCc(...$addresses): self
+    {
+        $this->email->addCc(...$addresses);
+        return $this;
+    }
+
+    public function addBcc(...$addresses): self
+    {
+        $this->email->addBcc(...$addresses);
+        return $this;
+    }
+
     public function replyTo($reply_to): self
     {
         $this->email->replyTo($reply_to);

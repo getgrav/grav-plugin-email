@@ -1,3 +1,9 @@
+# v5.3.7
+## 12/10/2026
+
+1. [](#improved)
+    * `Message` now has `addTo()`, `addCc()` and `addBcc()`, which add recipients to the ones already set, as Symfony's own methods do (`to()`, `cc()` and `bcc()` replace them). Before, an integration had to reach for `getEmail()` to put a second address on a message, and calling `addTo()` on the message failed with "Call to undefined method". Reported by Stuart Green
+
 # v5.3.6
 ## 11/20/2026
 
