@@ -1,3 +1,9 @@
+# v5.3.8
+## 12/16/2026
+
+1. [](#bugfix)
+    * A form's `email` action attaches only the files uploaded to the listed field with that submission; any other value for the field is skipped and logged. A plugin that wants to attach other files can add them in `onEmailMessage`
+
 # v5.3.7
 ## 12/10/2026
 

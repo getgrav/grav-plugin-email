@@ -19,12 +19,20 @@ class EmailPlugin extends Plugin
     protected $email;
 
     /**
+     * The files each submitted form uploaded, by form and field.
+     *
+     * @var array<int, array<string, string[]>>
+     */
+    protected $formUploads = [];
+
+    /**
      * @return array
      */
     public static function getSubscribedEvents()
     {
         return [
             'onPluginsInitialized'      => ['onPluginsInitialized', 0],
+            'onFormValidationProcessed' => ['onFormValidationProcessed', 0],
             'onFormProcessed'           => ['onFormProcessed', 0],
             'onTwigTemplatePaths'       => ['onTwigTemplatePaths', 0],
             'onSchedulerInitialized'    => ['onSchedulerInitialized', 0],
@@ -93,6 +101,16 @@ class EmailPlugin extends Plugin
     }
 
     /**
+     * Note the files the submission uploaded before any form action moves them.
+     *
+     * @param Event $event
+     */
+    public function onFormValidationProcessed(Event $event)
+    {
+        $this->rememberUploads($event['form']);
+    }
+
+    /**
      * Send email when processing the form data.
      *
      * @param Event $event
@@ -117,6 +135,7 @@ class EmailPlugin extends Plugin
 
                 // Copy files now, we need those.
                 // TODO: needs an update
+                $this->rememberUploads($form);
                 $form->legacyUploads();
                 $form->copyFiles();
 
@@ -145,6 +164,7 @@ class EmailPlugin extends Plugin
             $filesToAttach = (array)$params['attachments'];
             if ($filesToAttach) foreach ($filesToAttach as $fileToAttach) {
                 $filesValues = $form->value($fileToAttach);
+                $uploaded = $this->uploadedPaths($form, (string)$fileToAttach);
 
                 if ($filesValues) foreach($filesValues as $fileValues) {
                     if (isset($fileValues['file'])) {
@@ -162,6 +182,14 @@ class EmailPlugin extends Plugin
                     }
 
                     $filename = $locator->findResource($filename, true, true);
+
+                    // Only attach a file this submission uploaded to the field. The value
+                    // can also come from the posted data or the page's form defaults.
+                    $real = is_string($filename) && $filename !== '' ? realpath($filename) : false;
+                    if ($real === false || !in_array($real, $uploaded, true)) {
+                        $this->grav['log']->warning(sprintf('plugin-email: skipped a form attachment for "%s" that was not uploaded with this submission', $fileToAttach));
+                        continue;
+                    }
 
                     try {
                         $message->attachFromPath($filename);
@@ -191,6 +219,64 @@ class EmailPlugin extends Plugin
 
         //fire event after eMail was sent
         $this->grav->fireEvent('onEmailSent', new Event(['message' => $message, 'params' => $params, 'form' => $form]));
+    }
+
+    /**
+     * Remember the files a form's flash holds for this submission, once per form.
+     *
+     * @param object $form
+     * @return void
+     */
+    protected function rememberUploads($form)
+    {
+        if (!is_object($form) || isset($this->formUploads[spl_object_id($form)])) {
+            return;
+        }
+
+        $uploads = [];
+        if (method_exists($form, 'getFlash')) {
+            try {
+                foreach ($form->getFlash()->getFilesByFields() as $field => $files) {
+                    foreach ((array)$files as $file) {
+                        $destination = is_object($file) && method_exists($file, 'getDestination') ? (string)$file->getDestination() : '';
+                        if ($destination !== '') {
+                            $uploads[(string)$field][] = $destination;
+                        }
+                    }
+                }
+            } catch (\Throwable $e) {
+                $uploads = [];
+            }
+        }
+
+        $this->formUploads[spl_object_id($form)] = $uploads;
+    }
+
+    /**
+     * Where the files this submission uploaded to a field are now.
+     *
+     * @param object $form
+     * @param string $field
+     * @return string[]
+     */
+    protected function uploadedPaths($form, string $field): array
+    {
+        $this->rememberUploads($form);
+
+        $locator = $this->grav['locator'];
+        $paths = [];
+        foreach ($this->formUploads[spl_object_id($form)][$field] ?? [] as $destination) {
+            if (strpos($destination, "\0") !== false) {
+                continue;
+            }
+            $resolved = $locator->findResource($destination, true, true);
+            $real = is_string($resolved) && $resolved !== '' ? realpath($resolved) : false;
+            if ($real !== false) {
+                $paths[] = $real;
+            }
+        }
+
+        return $paths;
     }
 
     /**
