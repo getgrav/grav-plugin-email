@@ -61,6 +61,21 @@ final class Php86CompatibilityTest extends TestCase
                     ? [['file' => "user/data/files/evil\0.php"], ['path' => __FILE__]]
                     : null;
             }
+
+            public function getFlash()
+            {
+                return new class {
+                    public function getFilesByFields()
+                    {
+                        return ['upload' => [new class {
+                            public function getDestination()
+                            {
+                                return __FILE__;
+                            }
+                        }]];
+                    }
+                };
+            }
         };
 
         $send = new \ReflectionMethod(EmailPlugin::class, 'sendFormEmail');
@@ -69,7 +84,8 @@ final class Php86CompatibilityTest extends TestCase
         });
 
         // The NUL path never reached the locator or the message; the good one did.
-        $this->assertSame([__FILE__], $grav->located);
+        // The locator also resolved the uploaded file it was checked against.
+        $this->assertSame([__FILE__, __FILE__], $grav->located);
         $this->assertSame([__FILE__], $email->message->attached);
         $this->assertCount(1, $grav->errors);
         $this->assertStringContainsString('NUL byte', $grav->errors[0]);
